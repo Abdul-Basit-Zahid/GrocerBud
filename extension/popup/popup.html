@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>GrocerBud Auto-Cart</title>
+  <link rel="stylesheet" href="popup.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="header">
+    <div class="logo">G</div>
+    <h1>GrocerBud</h1>
+  </div>
+
+  <div class="content">
+    <!-- STEP 1: Input View -->
+    <div id="view-input">
+      <p class="subtitle">Paste your grocery list (one item per line):</p>
+      <div class="input-container">
+        <textarea id="grocery-list-input" placeholder="e.g.&#10;2 Olpers Milk 1.5L&#10;Dawn Bread Large&#10;3x Nestle Yogurt 400g" rows="7"></textarea>
+      </div>
+      <button id="parse-btn" class="primary-btn">→ Review List</button>
+    </div>
+
+    <!-- STEP 2: Review View (with remove buttons) -->
+    <div id="view-review" style="display:none;">
+      <p class="subtitle">Review your list before adding to cart:</p>
+      <ul id="review-list"></ul>
+      <div class="btn-row">
+        <button id="back-btn" class="secondary-btn">← Edit</button>
+        <button id="confirm-btn" class="primary-btn">🛒 Add to Cart</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: Running View -->
+    <div id="view-running" style="display:none;">
+      <h3 id="progress-title">Searching...</h3>
+      <ul id="progress-list"></ul>
+      <p id="status-msg"></p>
+      <button id="new-list-btn" class="primary-btn" style="display:none; margin-top:10px;">➕ Add Another List</button>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
