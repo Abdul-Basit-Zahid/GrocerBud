@@ -9,7 +9,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const parseBtn      = document.getElementById('parse-btn');
   const backBtn       = document.getElementById('back-btn');
   const confirmBtn    = document.getElementById('confirm-btn');
+  const compareBtn    = document.getElementById('compare-btn');
   const reviewList    = document.getElementById('review-list');
+  const comparePanel  = document.getElementById('compare-panel');
   const progressList  = document.getElementById('progress-list');
   const progressTitle = document.getElementById('progress-title');
   const statusMsg     = document.getElementById('status-msg');
@@ -50,27 +52,35 @@ document.addEventListener('DOMContentLoaded', () => {
     const originalBtnText = parseBtn.textContent;
     parseBtn.textContent = '🧠 AI Parsing...';
     parseBtn.disabled = true;
+    statusMsg.textContent = '';
 
     try {
-      // Attempt to use DeepSeek via the local backend
-      const res = await fetch('http://127.0.0.1:8001/api/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: raw })
-      });
-      
-      if (!res.ok) throw new Error('Backend error');
-      
-      const data = await res.json();
-      if (data && data.items && data.items.length > 0) {
-        parsedItems = data.items.map(i => {
-          // Combine brand, name, and size into a single string for the search
-          const fullName = `${i.brand || ''} ${i.name || ''} ${i.size || ''}`.replace(/\s+/g, ' ').trim();
-          return { name: fullName, qty: i.qty || 1 };
+      // Phase 1: Route through background.js to comply with MV3 CSP
+      const response = await new Promise((resolve, reject) => {
+        chrome.runtime.sendMessage({ action: 'aiParse', text: raw }, (resp) => {
+          if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+          else resolve(resp);
         });
-        console.log('[GrocerBud] AI Parsed:', parsedItems);
+      });
+
+      // Phase 4: Detect missing/invalid DeepSeek key
+      if (response && response.success && response.data) {
+        if (response.data.error === 'DEEPSEEK_AUTH_FAILED') {
+          console.warn('[GrocerBud] DeepSeek auth failed — using regex fallback.');
+          statusMsg.textContent = '⚠️ DeepSeek API key missing or invalid in backend/.env. Falling back to basic text parsing.';
+          statusMsg.style.color = '#f59e0b';
+          parsedItems = parseGroceryList(raw);
+        } else if (response.data.items && response.data.items.length > 0) {
+          parsedItems = response.data.items.map(i => {
+            const fullName = `${i.brand || ''} ${i.name || ''} ${i.size || ''}`.replace(/\s+/g, ' ').trim();
+            return { name: fullName, qty: i.qty || 1 };
+          });
+          console.log('[GrocerBud] AI Parsed:', parsedItems);
+        } else {
+          throw new Error('Empty AI response');
+        }
       } else {
-        throw new Error('Empty AI response');
+        throw new Error(response?.error || 'Backend unreachable');
       }
     } catch (e) {
       console.log('[GrocerBud] AI Parse failed, falling back to Regex:', e);
@@ -91,7 +101,25 @@ document.addEventListener('DOMContentLoaded', () => {
     showView('input');
   });
 
-  // ── STEP 2b: Confirm → start autofill ───────────────────────
+  // ── STEP 2b: Compare Prices ───────────────────────────────────
+  compareBtn.addEventListener('click', () => {
+    if (parsedItems.length === 0) return;
+    comparePanel.innerHTML = '<p style="color:#6b7280;font-size:12px;padding:8px 0;">⚖️ Comparing prices across stores...</p>';
+    comparePanel.style.display = 'block';
+
+    // Build the items payload that /api/compare expects
+    const itemsPayload = parsedItems.map(i => ({ name: i.name, qty: i.qty }));
+
+    chrome.runtime.sendMessage({ action: 'aiCompare', items: itemsPayload }, (response) => {
+      if (chrome.runtime.lastError || !response || !response.success) {
+        comparePanel.innerHTML = '<p style="color:#ef4444;font-size:12px;padding:8px 0;">⚠️ Could not reach backend. Is the GrocerBud server running?</p>';
+        return;
+      }
+      renderComparePanel(response.data);
+    });
+  });
+
+  // ── STEP 2c: Confirm → start autofill (store-registry aware) ─────────
   confirmBtn.addEventListener('click', () => {
     if (parsedItems.length === 0) return;
 
@@ -99,28 +127,33 @@ document.addEventListener('DOMContentLoaded', () => {
       const activeTab = tabs[0];
       const url = activeTab ? activeTab.url : '';
 
-      if (!url.includes('naheed.pk')) {
-        alert('Please navigate to naheed.pk first, then try again!');
-        return;
-      }
+      // Phase 6: use registry via background to validate the active tab
+      chrome.runtime.sendMessage({ action: 'resolveStore', url }, (resp) => {
+        if (!resp || !resp.success) {
+          const supportedStores = 'naheed.pk, alfatah.pk, or foodpanda.pk';
+          alert(`Please navigate to a supported store (${supportedStores}) first, then try again!`);
+          return;
+        }
 
-      const progressLog = parsedItems.map(item => ({ name: item.name, qty: item.qty, status: 'pending' }));
+        const storeName = resp.store.name;
+        const progressLog = parsedItems.map(item => ({ name: item.name, qty: item.qty, status: 'pending' }));
 
-      chrome.storage.local.set({
-        isAutofilling: true,
-        currentList: parsedItems,
-        currentIndex: 0,
-        progressLog: progressLog
-      }, () => {
-        showView('running');
-        renderProgress(parsedItems, progressLog);
+        chrome.storage.local.set({
+          isAutofilling: true,
+          currentList: parsedItems,
+          currentIndex: 0,
+          progressLog: progressLog
+        }, () => {
+          showView('running');
+          renderProgress(parsedItems, progressLog);
 
-        // Kick off the content script
-        chrome.tabs.sendMessage(activeTab.id, { action: 'startAutoFill' }, (resp) => {
-          if (chrome.runtime.lastError) {
-            statusMsg.textContent = '⚠️ Refresh naheed.pk and try again.';
-            statusMsg.style.color = '#ef4444';
-          }
+          // Kick off the content script
+          chrome.tabs.sendMessage(activeTab.id, { action: 'startAutoFill' }, () => {
+            if (chrome.runtime.lastError) {
+              statusMsg.textContent = `⚠️ Refresh ${storeName} and try again.`;
+              statusMsg.style.color = '#ef4444';
+            }
+          });
         });
       });
     });
@@ -140,6 +173,30 @@ document.addEventListener('DOMContentLoaded', () => {
   // ══════════════════════════════════════════════════════════════
   //  HELPERS
   // ══════════════════════════════════════════════════════════════
+
+  /** Render the /api/compare store_summary into comparePanel */
+  function renderComparePanel(data) {
+    const summary = data.store_summary || [];
+    if (summary.length === 0) {
+      comparePanel.innerHTML = '<p style="color:#6b7280;font-size:12px;padding:8px 0;">No price data returned.</p>';
+      return;
+    }
+    let html = '<div class="compare-summary">';
+    summary.forEach(store => {
+      const badge = store.is_best ? ' <span class="compare-best">Best</span>' : '';
+      const missing = store.missing_items > 0
+        ? ` <span class="compare-missing">${store.missing_items} item(s) unavailable</span>` : '';
+      html += `
+        <div class="compare-row${store.is_best ? ' compare-row--best' : ''}">
+          <span class="compare-store">${store.store}${badge}</span>
+          <span class="compare-details">
+            Rs. ${store.total.toLocaleString()} &bull; ${store.delivery_time} delivery${missing}
+          </span>
+        </div>`;
+    });
+    html += '</div>';
+    comparePanel.innerHTML = html;
+  }
 
   /** Parse raw text into [{name, qty}] */
   function parseGroceryList(raw) {
@@ -298,6 +355,11 @@ document.addEventListener('DOMContentLoaded', () => {
     viewInput.style.display   = name === 'input'   ? '' : 'none';
     viewReview.style.display  = name === 'review'  ? '' : 'none';
     viewRunning.style.display = name === 'running' ? '' : 'none';
+    // Reset compare panel when leaving review view
+    if (name !== 'review' && comparePanel) {
+      comparePanel.style.display = 'none';
+      comparePanel.innerHTML = '';
+    }
   }
 
 });

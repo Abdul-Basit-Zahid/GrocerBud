@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "GrocerBud | Auto-Cart",
-  "version": "1.0",
-  "description": "Smart grocery list parser and auto-add to cart for Naheed, Pandamart, and Alfatah.",
+  "version": "1.1",
+  "description": "Smart grocery list parser and auto-add to cart for Naheed, Pandamart, Alfatah — and any future worldwide store.",
   "action": {
     "default_popup": "popup/popup.html"
   },
@@ -11,14 +11,18 @@
     "activeTab",
     "scripting"
   ],
+
   "host_permissions": [
     "*://*.naheed.pk/*",
     "*://*.alfatah.pk/*",
-    "*://*.foodpanda.pk/*"
+    "*://*.foodpanda.pk/*",
+    "http://127.0.0.1:8001/*"
   ],
+
   "background": {
     "service_worker": "background.js"
   },
+
   "content_scripts": [
     {
       "matches": ["*://*.naheed.pk/*"],
@@ -26,13 +30,13 @@
       "run_at": "document_end"
     },
     {
-      "matches": ["*://*.foodpanda.pk/*"],
-      "js": ["content-scripts/pandamart.js"],
+      "matches": ["*://*.alfatah.pk/*"],
+      "js": ["content-scripts/alfatah.js"],
       "run_at": "document_end"
     },
     {
-      "matches": ["*://*.alfatah.pk/*"],
-      "js": ["content-scripts/alfatah.js"],
+      "matches": ["*://*.foodpanda.pk/*"],
+      "js": ["content-scripts/pandamart.js"],
       "run_at": "document_end"
     }
   ]

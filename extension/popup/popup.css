@@ -104,6 +104,73 @@ textarea:focus {
 }
 .btn-row .primary-btn { flex: 2; width: auto; }
 
+.compare-btn {
+  flex: 1.5;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  padding: 11px 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+.compare-btn:hover { background: #fde68a; }
+
+/* ==================== COMPARE PANEL ==================== */
+#compare-panel {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0 2px 0;
+  font-size: 12px;
+}
+
+.compare-summary { display: flex; flex-direction: column; gap: 6px; }
+
+.compare-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+
+.compare-row--best {
+  border-color: #10b981;
+  background: #ecfdf5;
+}
+
+.compare-store {
+  font-weight: 600;
+  color: #374151;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.compare-details { color: #6b7280; }
+
+.compare-best {
+  background: #10b981;
+  color: white;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.compare-missing {
+  color: #ef4444;
+  font-size: 10px;
+  margin-left: 4px;
+}
+
 /* ==================== REVIEW LIST ==================== */
 #review-list {
   list-style: none;

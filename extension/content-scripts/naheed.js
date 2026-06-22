@@ -1,7 +1,7 @@
 // GrocerBud Naheed.pk Content Script v3
 console.log("[GrocerBud] injected on:", window.location.href);
 
-async function waitForEl(selector, timeout = 12000) {
+async function waitForEl(selector, timeout = 18000) {
   const start = Date.now();
   while (Date.now() - start < timeout) {
     const el = document.querySelector(selector);
@@ -9,6 +9,29 @@ async function waitForEl(selector, timeout = 12000) {
     await new Promise(r => setTimeout(r, 400));
   }
   return null;
+}
+
+/** Dismiss common site-wide overlays (city picker, newsletter) */
+function dismissModals() {
+  const selectors = [
+    // "Select your City" popup close buttons
+    '.modal-popup .action-close',
+    '.modal-overlay .action-close',
+    // Newsletter / promo overlays
+    '#newsletter-modal .close',
+    '.popup-close',
+    '.close-button',
+    '[data-role="closeBtn"]',
+    // Generic dismiss-by-backdrop (Magento overlays)
+    '.modal-popup._show .action-close',
+  ];
+  selectors.forEach(sel => {
+    const btn = document.querySelector(sel);
+    if (btn) {
+      console.log(`[GrocerBud] Dismissing overlay: ${sel}`);
+      btn.click();
+    }
+  });
 }
 
 function getFormKey() {
@@ -21,6 +44,9 @@ function getFormKey() {
 // ── ON EVERY PAGE LOAD: drive the state machine ──────────────────────
 chrome.storage.local.get(['isAutofilling', 'currentList', 'currentIndex', 'progressLog'], async (data) => {
   if (!data.isAutofilling || !data.currentList?.length) return;
+
+  // Phase 3: Dismiss any site-wide overlay modals on every page load
+  setTimeout(dismissModals, 1500);
 
   const idx = data.currentIndex;
 
@@ -104,7 +130,8 @@ chrome.storage.local.get(['isAutofilling', 'currentList', 'currentIndex', 'progr
       logEntry.aiSimplified = true;
       chrome.storage.local.set({ progressLog: data.progressLog }, () => {
         chrome.runtime.sendMessage({ action: "aiSimplify", text: itemName }, (response) => {
-          if (response && response.success && response.data.simplified && response.data.simplified !== itemName) {
+          // Phase 1/2: Guard against offline backend before accessing .simplified
+          if (response && response.success && response.data && response.data.simplified && response.data.simplified !== itemName) {
             const newQuery = response.data.simplified;
             console.log(`[GrocerBud] 🧠 AI suggested: "${newQuery}"`);
             data.currentList[idx].name = newQuery;
@@ -142,13 +169,18 @@ chrome.storage.local.get(['isAutofilling', 'currentList', 'currentIndex', 'progr
   }
 
   if (foundElement) {
-    // ── Strategy 1: submit the tocart form (Most Reliable) ──────────
+    // ── Strategy 1: submit the tocart form (Most Reliable) ──────────────
     const form = document.querySelector('form[data-role="tocart-form"]');
     const submitBtn = form?.querySelector('button[type="submit"], button.tocart, .action.tocart.primary');
     
     if (form && submitBtn) {
       const qtyInput = form.querySelector('input[name="qty"]');
-      if (qtyInput) qtyInput.value = itemQty;
+      if (qtyInput) {
+        qtyInput.value = itemQty;
+        // Phase 3: Fire Knockout.js binding events so Magento 2 registers the value
+        qtyInput.dispatchEvent(new Event('input',  { bubbles: true }));
+        qtyInput.dispatchEvent(new Event('change', { bubbles: true }));
+      }
       // CRITICAL: save incremented state BEFORE click
       data.progressLog[idx].status = 'added';
       data.currentIndex++;
